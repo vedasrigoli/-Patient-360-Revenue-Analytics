@@ -1,0 +1,71 @@
+version: "3.8"
+
+services:
+  # Service 1: The Database
+  db:
+    image: postgres:15-alpine
+    container_name: patient360_db
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: patient360
+    ports:
+      - "5432:5432"
+    volumes:
+      # Named volume for persistence
+      - pgdata:/var/lib/postgresql/data
+      # Init script for first run
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+
+  # Service 2: The Backend API
+  backend:
+    build: ./backend
+    container_name: patient360_api
+    depends_on:
+      - db
+    ports:
+      - "3000:3000"
+    volumes:
+      # --- CORRECT PLACE FOR BIND MOUNTS ---
+      # 1. Source Code
+      - ./backend/src:/app/src
+      # 2. Synthea Data (Shared with laptop)
+      - ./data_output:/app/synthea_output
+      # 3. Database Scripts (Shared for "Init Schema" button)
+      - ./database:/app/database
+    environment:
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_USER: admin
+      DATABASE_PASSWORD: password123
+      DATABASE_NAME: patient360
+
+  # Service 3: The Dashboard
+  frontend:
+    build: ./frontend
+    container_name: patient360_dashboard
+    depends_on:
+      - backend
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./frontend/app.py:/app/app.py
+    environment:
+      API_URL: http://backend:3000
+
+  # Service 4: Database UI
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: patient360_pgadmin
+    restart: always
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: "admin@patient360.com"
+      PGADMIN_DEFAULT_PASSWORD: "admin"
+    depends_on:
+      - db
+
+# --- TOP LEVEL VOLUMES (Only for Named Volumes) ---
+volumes:
+  pgdata:
